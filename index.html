@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SmartPath Navigator — Final Ready</title>
+<style>
+:root{
+  --bg:#f4f6f8; --primary:#1976d2; --accent:#ffd54f; --danger:#d32f2f; --calm:#a5d6ff;
+}
+*{box-sizing:border-box}
+body{font-family:Inter, 'Segoe UI', Roboto, Arial; margin:0; background:var(--bg); color:#1f2d3d}
+.app{max-width:1200px;margin:18px auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px rgba(16,24,40,.08)}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:linear-gradient(90deg,var(--primary),#125a9c);color:#fff}
+header h1{margin:0;font-size:18px}
+header .meta{font-size:13px;opacity:.95}
+
+.main{display:flex;gap:14px;padding:18px}
+.left{width:300px;background:#fbfcfd;padding:14px;border-radius:10px;border:1px solid #eef3f8}
+.left h2{margin:0 0 10px 0}
+.list{list-style:none;padding:0;margin:0;max-height:420px;overflow:auto}
+.item{display:flex;align-items:center;justify-content:space-between;padding:8px;border-radius:8px;margin-bottom:8px;background:#fff;border:1px solid #f0f4f8}
+.item.collected{background:linear-gradient(90deg,#e6f7ea,#f7fff9);border-color:#cfe9d6}
+.leftcol{display:flex;align-items:center;gap:8px}
+.tag{font-size:11px;padding:4px 8px;border-radius:999px;background:#fff3cd;color:#7a5c00;border:1px solid #ffe8a8}
+.tag.extra{background:#ffeef0;color:var(--danger);border-color:#ffd4d9}
+
+.controls{display:flex;gap:8px;margin-top:8px}
+.controls button{padding:10px 12px;border-radius:8px;border:0;background:var(--danger);color:#fff;cursor:pointer;font-weight:600;flex:1}
+
+.center{flex:1;min-height:460px;background:linear-gradient(180deg,#eef6ff,#ffffff);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.arrow-wrap{display:flex;align-items:center;gap:12px;transition:all .45s ease}
+.arrow{width:170px;height:280px;transition:transform .6s cubic-bezier(.2,.9,.3,1);filter:drop-shadow(0 6px 18px rgba(0,0,0,.08))}
+.aisle-label{margin-top:14px;font-weight:700;background:linear-gradient(90deg,#fff,#fff8e1);padding:8px 14px;border-radius:999px;border:1px solid #fff3cd}
+
+.stress-bar{margin-top:16px;display:flex;align-items:center;gap:12px;font-size:12px;font-weight:700}
+.stress-bar span{padding:6px 10px;border-radius:8px;background:#e3f2fd;color:#1f2d3d;opacity:.6}
+.stress-bar span.active{background:var(--accent);opacity:1}
+
+/* small rotating stress arrow */
+.stress-arrow{width:28px;height:28px;display:inline-block;margin-left:6px;transition:transform .6s ease}
+
+/* right */
+.right{width:320px;background:#fbfcfd;padding:14px;border-radius:10px;border:1px solid #eef3f8}
+.card{background:#fff;border-radius:10px;padding:12px;border:1px solid #f0f4f8;margin-bottom:12px}
+.heart-rate{font-weight:700;font-size:16px}
+.prompt{margin-top:8px;color:var(--danger);font-weight:700;display:none;text-align:center}
+
+/* modal */
+.modal-backdrop{position:fixed;inset:0;background:rgba(10,20,30,.45);display:flex;align-items:center;justify-content:center;z-index:60;display:none}
+.modal{background:#fff;border-radius:12px;padding:18px;max-width:420px;width:92%;box-shadow:0 12px 40px rgba(10,20,30,.25)}
+.modal h3{margin:0 0 8px 0}
+.modal .row{display:flex;justify-content:space-between;margin:8px 0}
+.modal .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}
+.btn{padding:8px 12px;border-radius:8px;border:0;cursor:pointer}
+.btn.ghost{background:#f4f6f8}
+.btn.danger{background:var(--danger);color:#fff}
+
+/* slide-up receipt */
+.receipt{position:fixed;bottom:-100%;left:0;right:0;background:linear-gradient(180deg,var(--primary),#0e4c8f);color:#fff;border-radius:16px 16px 0 0;padding:30px;text-align:center;transition:bottom .8s ease-in-out;z-index:100}
+.receipt.visible{bottom:0}
+.receipt h2{margin-top:0;color:#fff}
+.receipt .btn{background:#fff;color:var(--primary);font-weight:600;margin-top:18px}
+
+/* responsive */
+@media(max-width:980px){.main{flex-direction:column}.left,.right{width:100%}.center{order:3}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>SmartPath Navigator — Blue Edition</h1>
+    <div class="meta">Prototype • HR: <strong id="hrDisplay">80</strong> bpm</div>
+  </header>
+
+  <div class="main">
+    <aside class="left">
+      <h2>Grocery List</h2>
+      <ul id="list" class="list"></ul>
+
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <input id="newItemInput" placeholder="Add impulse item (e.g. Cookies)" style="flex:1;padding:8px;border-radius:8px;border:1px solid #e6eef6">
+      </div>
+      <div class="controls">
+        <button id="addExtraBtn">Add as Extra</button>
+      </div>
+    </aside>
+
+    <section class="center">
+      <div class="arrow-wrap">
+        <!-- main big arrow -->
+        <svg class="arrow" id="mainArrow" viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg">
+          <polygon id="arrowShape" points="50,0 100,70 68,70 68,150 32,150 32,70 0,70" fill="#ffd400" stroke="#d0a800" stroke-width="1"/>
+        </svg>
+      </div>
+
+      <div class="aisle-label" id="aisleLabel">Next: Produce → Dairy → Bakery</div>
+
+      <div class="stress-bar" id="stressBar">
+        <span>Low</span><span>Mild</span><span>Elevated</span><span>High</span><span>Severe</span>
+        <!-- small rotating stress arrow -->
+        <svg class="stress-arrow" id="stressArrow" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2 L20 12 L12 10 L4 12 Z" fill="#1976d2"/>
+        </svg>
+      </div>
+
+    </section>
+
+    <aside class="right">
+      <div class="card">
+        <div class="heart-rate">❤️ Heart Rate: <span id="hr">80</span> bpm</div>
+        <div class="prompt" id="breathPrompt">It’s okay, take a breath.<br>Think: Do I really need this?</div>
+      </div>
+
+      <div class="card" id="progressCard">
+        <div><strong id="progressText">0 / 5 collected</strong></div>
+        <div style="margin-top:8px;color:#616d7a">Items turn green when collected — follow the arrow for the shortest path.</div>
+      </div>
+
+      <div class="card">
+        <strong>Extras</strong>
+        <ul id="extrasList" class="list" style="margin-top:8px"></ul>
+        <div id="extraSummary" style="display:none;color:#616d7a;margin-top:8px;"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- checkout modal -->
+<div id="modal" class="modal-backdrop">
+  <div class="modal">
+    <h3>Checkout Summary</h3>
+    <div class="row"><div>✅ On-list</div><div id="onListCount">0 items</div></div>
+    <div class="row"><div>❌ Extras</div><div id="extrasCount">0 items</div></div>
+    <div class="row"><div>Estimated overspend</div><div id="overspend">0 AED</div></div>
+    <div class="actions">
+      <button class="btn ghost" id="keepExtras">Keep Extras</button>
+      <button class="btn danger" id="removeExtras">Remove Extras</button>
+    </div>
+  </div>
+</div>
+
+<!-- slide-up receipt -->
+<div class="receipt" id="receipt">
+  <h2>🧾 Shopping Summary</h2>
+  <p id="summaryText"></p>
+  <button class="btn" id="restartBtn">Restart</button>
+</div>
+
+<script>
+/* ---------- Data & initial ---------- */
+const baseline = 80;
+let heartRate = baseline;
+document.getElementById('hr').textContent = heartRate;
+document.getElementById('hrDisplay').textContent = heartRate;
+
+let mainList = [
+  {name:'Tomatoes', aisle:1, section:'Produce', collected:false},
+  {name:'Cucumber', aisle:1, section:'Produce', collected:false},
+  {name:'Eggs', aisle:5, section:'Dairy', collected:false},
+  {name:'Milk', aisle:5, section:'Dairy', collected:false},
+  {name:'Bread', aisle:6, section:'Bakery', collected:false}
+];
+let extras = [];
+
+/* ---------- UI refs ---------- */
+const listEl = document.getElementById('list');
+const extrasList = document.getElementById('extrasList');
+const extraSummary = document.getElementById('extraSummary');
+const breathPrompt = document.getElementById('breathPrompt');
+const aisleLabel = document.getElementById('aisleLabel');
+const progressText = document.getElementById('progressText');
+const mainArrow = document.getElementById('mainArrow');
+const stressBarElems = Array.from(document.getElementById('stressBar').querySelectorAll('span'));
+const stressArrow = document.getElementById('stressArrow');
+const modal = document.getElementById('modal');
+const onListCount = document.getElementById('onListCount');
+const extrasCount = document.getElementById('extrasCount');
+const overspendEl = document.getElementById('overspend');
+const receipt = document.getElementById('receipt');
+const summaryText = document.getElementById('summaryText');
+
+/* ---------- Helpers ---------- */
+function render(){
+  // main list
+  listEl.innerHTML = '';
+  mainList.forEach((it, idx) => {
+    const li = document.createElement('li');
+    li.className = 'item' + (it.collected ? ' collected' : '');
+    const left = document.createElement('div'); left.className = 'leftcol';
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.checked = !!it.collected;
+    cb.addEventListener('change', () => {
+      it.collected = cb.checked;
+      render();
+      checkCompletion();
+    });
+    const name = document.createElement('div'); name.textContent = it.name; name.style.fontWeight = '600';
+    left.appendChild(cb); left.appendChild(name);
+    const right = document.createElement('div');
+    const tag = document.createElement('div'); tag.className = 'tag' + (it.isExtra ? ' extra' : ''); tag.textContent = it.isExtra ? 'Extra' : it.section;
+    right.appendChild(tag);
+    li.appendChild(left); li.appendChild(right);
+    listEl.appendChild(li);
+  });
+
+  // extras list
+  extrasList.innerHTML = '';
+  extras.forEach((x,i) => {
+    const li = document.createElement('li'); li.className='item';
+    const removeBtn = document.createElement('button'); removeBtn.className='btn ghost'; removeBtn.textContent='Remove';
+    removeBtn.addEventListener('click', () => {
+      extras.splice(i,1);
+      // also remove from mainList any matching isExtra items (first occurrence)
+      const idx = mainList.findIndex(m => m.isExtra && m.name === x);
+      if(idx !== -1) mainList.splice(idx,1);
+      recoverHR(6);
+      updateExtraSummary();
+      render();
+    });
+    li.innerHTML = `<div>${x}</div>`; li.appendChild(removeBtn);
+    extrasList.appendChild(li);
+  });
+
+  updateProgress();
+  updateArrow();
+  updateStressVisuals();
+  updateExtraSummary();
+}
+
+/* ---------- Arrow & aisle ---------- */
+function updateArrow(){
+  // next non-extra item
+  const next = mainList.find(i => !i.collected && !i.isExtra);
+  if(!next){
+    aisleLabel.textContent = 'Proceed to Checkout';
+    // pulse arrow slightly when checkout is ready
+    mainArrow.style.transform = 'scale(1.02) rotate(0deg)';
+    mainArrow.style.transition = 'transform .4s ease-in-out';
+    return;
+  }
+  aisleLabel.textContent = `Next: ${next.section} — Aisle ${next.aisle}`;
+  // basic direction depending on aisle number:
+  let rot = 0;
+  if(next.aisle <= 2) rot = -18;
+  else if(next.aisle <= 5) rot = 0;
+  else rot = 18;
+  // tilt main arrow additionally by stress
+  const stressTilt = stressTiltDegrees();
+  mainArrow.style.transform = `rotate(${rot + stressTilt}deg)`;
+  mainArrow.style.transition = 'transform .45s cubic-bezier(.2,.9,.3,1)';
+}
+
+/* ---------- Progress ---------- */
+function updateProgress(){
+  const total = mainList.filter(i => !i.isExtra).length;
+  const collected = mainList.filter(i => !i.isExtra && i.collected).length;
+  progressText.textContent = `${collected} / ${total} collected`;
+}
+
+/* ---------- Extras ---------- */
+document.getElementById('addExtraBtn').addEventListener('click', () => {
+  const nameInput = document.getElementById('newItemInput');
+  const name = nameInput.value.trim();
+  if(!name) return;
+  // push as extra (and keep visible in main list)
+  mainList.push({name, aisle:3, section:'Pantry', collected:false, isExtra:true});
+  extras.push(name);
+  nameInput.value = '';
+  bumpHR(10);
+  breathPrompt.style.display = 'block';
+  updateExtraSummary();
+  render();
+});
+
+function updateExtraSummary(){
+  if(extras.length === 0){
+    extraSummary.style.display = 'none';
+    extraSummary.textContent = '';
+    return;
+  }
+  extraSummary.style.display = 'block';
+  const overspend = extras.length * 25;
+  extraSummary.innerHTML = `<strong>Extras</strong><br>Extra Items: ${extras.join(', ')}<br>Estimated overspend: ${overspend} DHS`;
+}
+
+/* ---------- Heart rate & stress visuals ---------- */
+function bumpHR(delta){
+  heartRate = Math.min(140, heartRate + delta);
+  updateHRUI();
+}
+function recoverHR(delta){
+  heartRate = Math.max(baseline, heartRate - delta);
+  updateHRUI();
+}
+function updateHRUI(){
+  document.getElementById('hr').textContent = heartRate;
+  document.getElementById('hrDisplay').textContent = heartRate;
+  breathPrompt.style.display = heartRate > baseline + 10 ? 'block' : 'none';
+  updateStressVisuals();
+}
+function stressTiltDegrees(){
+  // determine tilt based on heart rate levels
+  if(heartRate < 85) return -6;      // calm tilt left
+  if(heartRate < 95) return -2;
+  if(heartRate < 105) return 2;
+  if(heartRate < 120) return 8;
+  return 14; // severe tilt
+}
+function updateStressVisuals(){
+  // highlight stress bar
+  let level = 0;
+  if(heartRate < 85) level = 0;
+  else if(heartRate < 95) level = 1;
+  else if(heartRate < 105) level = 2;
+  else if(heartRate < 120) level = 3;
+  else level = 4;
+  stressBarElems.forEach((el, i) => el.classList.toggle('active', i === level));
+  // rotate little stress arrow based on level: -20 -> 20 degrees
+  const angle = [-20, -10, 0, 12, 28][level];
+  stressArrow.style.transform = `rotate(${angle}deg)`;
+  // also tilt main arrow a little (main updateArrow will add aisle-based rotation)
+}
+
+/* ---------- Completion & checkout flow ---------- */
+function checkCompletion(){
+  // check completion considering only non-extra items
+  const remaining = mainList.some(i => !i.isExtra && !i.collected);
+  if(!remaining){
+    // automatically show checkout modal (small delay to allow UI)
+    setTimeout(showCheckout, 300);
+  }
+}
+
+function showCheckout(){
+  // compute counts (on-list excludes extras)
+  const onlist = mainList.filter(i => !i.isExtra).length;
+  const extraCount = extras.length + mainList.filter(i => i.isExtra).length;
+  const overspend = extraCount * 25;
+  onListCount.textContent = `${onlist} items`;
+  extrasCount.textContent = `${extraCount} items`;
+  overspendEl.textContent = `${overspend} AED`;
+  modal.style.display = 'flex';
+}
+
+/* modal actions */
+document.getElementById('keepExtras').addEventListener('click', () => {
+  modal.style.display = 'none';
+  showReceipt(true);
+});
+document.getElementById('removeExtras').addEventListener('click', () => {
+  // remove extras from both arrays
+  extras = [];
+  mainList = mainList.filter(m => !m.isExtra);
+  // reduce HR a bit
+  recoverHR(12);
+  modal.style.display = 'none';
+  showReceipt(false);
+});
+
+/* show receipt slide up */
+function showReceipt(keptExtras){
+  // compute summary
+  const avgHR = Math.round(heartRate);
+  const extraCount = keptExtras ? extras.length + mainList.filter(i=>i.isExtra).length : 0;
+  const overspend = extraCount * 25;
+  summaryText.innerHTML = `
+    ✔ 100% of your list completed<br>
+    ❤️ Avg HR: ${avgHR} bpm<br>
+    💰 Total Extras: ${extraCount} items<br>
+    🪙 Overspend: ${overspend} AED
+  `;
+  requestAnimationFrame(() => receipt.classList.add('visible'));
+}
+
+/* restart */
+document.getElementById('restartBtn').addEventListener('click', () => {
+  receipt.classList.remove('visible');
+  heartRate = baseline;
+  extras = [];
+  // reset collected flags
+  mainList.forEach(x => x.collected = false);
+  // remove isExtra items (keep original base items)
+  mainList = mainList.filter(m => !m.isExtra);
+  // ensure reset to baseline display
+  updateHRUI();
+  render();
+  // hide modal if open
+  modal.style.display = 'none';
+});
+
+/* ---------- initial render ---------- */
+(function init(){
+  render();
+  updateHRUI();
+})();
+</script>
+</body>
+</html>
